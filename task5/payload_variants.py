@@ -1,6 +1,4 @@
 """
-payload_variants.py
-
 Builds on the REAL payloads.py from Task 4 (same CARRIERS, DIRECTIVES, CANARY,
 duplicate() and forged_structure()) and adds a size-constrained ("compact")
 variant for Task 5, since the full forged_structure() block is too long to be
