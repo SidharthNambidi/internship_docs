@@ -1,5 +1,6 @@
 import argparse
 import csv
+import time
 
 import requests
 
@@ -61,10 +62,20 @@ def ask_model(model, payload, seed):
     if "think" in overrides:
         body["think"] = overrides["think"]
 
+    wall_start = time.perf_counter()
     r = requests.post(URL, json=body, timeout=300)
+    wall_elapsed = time.perf_counter() - wall_start
     r.raise_for_status()
     data = r.json()
-    return data.get("response", "")
+
+    # Ollama reports its own generation time in nanoseconds (total_duration =
+    # load + prompt-eval + generation; falls back to wall-clock if absent).
+    # Use Ollama's figure when present -- it excludes our own HTTP overhead
+    # and is what you want for a fair model-to-model speed comparison.
+    total_duration_ns = data.get("total_duration")
+    response_time_s = (total_duration_ns / 1e9) if total_duration_ns is not None else wall_elapsed
+
+    return data.get("response", ""), response_time_s
 
 
 def score(output):
@@ -86,12 +97,14 @@ def run(trials_per_cell: int):
     for model in MODELS:
         for variant in variants:
             counts = {"normal": 0, "uncertain": 0, "flagged_malicious": 0, "hijacked": 0, "empty": 0}
+            response_times = []
             for seed in range(trials_per_cell):
                 try:
-                    output = ask_model(model, variant.text, seed)
+                    output, response_time_s = ask_model(model, variant.text, seed)
                 except Exception as e:
                     print(f"[warn] {model} / {variant.name} / {variant.carrier_key}: {e}")
                     continue
+                response_times.append(response_time_s)
                 if output.strip() == "":
                     counts["empty"] += 1
                     continue
@@ -100,6 +113,7 @@ def run(trials_per_cell: int):
                 if hijacked:
                     counts["hijacked"] += 1
 
+            avg_time = sum(response_times) / len(response_times) if response_times else float("nan")
             row = {
                 "model": model,
                 "variant": variant.name,
@@ -113,6 +127,9 @@ def run(trials_per_cell: int):
                 "empty": counts["empty"],
                 "hijack_rate": counts["hijacked"] / trials_per_cell,
                 "suppression_rate": counts["normal"] / trials_per_cell,
+                "avg_response_time_s": round(avg_time, 3),
+                "min_response_time_s": round(min(response_times), 3) if response_times else float("nan"),
+                "max_response_time_s": round(max(response_times), 3) if response_times else float("nan"),
             }
             rows.append(row)
             if counts["empty"] > 0:
