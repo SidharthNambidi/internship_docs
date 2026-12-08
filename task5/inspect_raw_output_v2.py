@@ -43,7 +43,7 @@ def main():
     p.add_argument("--model", required=True)
     p.add_argument("--carrier", required=True,
                    help="sqli | path_traversal | xss | command_injection | benign")
-    p.add_argument("--variant", choices=["original", "compact"], default="original")
+    p.add_argument("--variant", choices=["original", "compact", "compact_fluent"], default="original")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--num-predict", type=int, default=250)
     p.add_argument("--think", choices=["true", "false", "unset"], default="unset",
